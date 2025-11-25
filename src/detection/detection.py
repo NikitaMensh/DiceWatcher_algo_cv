@@ -119,7 +119,9 @@ def compute_candidates(points_in_die: Dict[int, List[np.ndarray]]):
 
 
 def filter_candidates(
-    candidates: Dict[int, List[Tuple[float, float, float, float, float]]]
+    candidates: Dict[int, List[Tuple[float, float, float, float, float]]],
+    min_circ: float,
+    min_area: int
 ) -> Dict[int, List[Tuple[float, float, float, float, float]]]:
     """
     Global pip filtering by circularity and area.
@@ -130,8 +132,8 @@ def filter_candidates(
         new_pts: List[Tuple[float, float, float, float, float]] = []
         for (cx, cy, area, aspect, circ) in pts:
             if (
-                MIN_AREA <= area <= MAX_AREA
-                and MIN_CIRCULARITY <= circ <= MAX_CIRCULARITY
+                min_area <= area <= MAX_AREA
+                and min_circ <= circ <= MAX_CIRCULARITY
             ):
                 new_pts.append((cx, cy, area, aspect, circ))
         filtered[die_idx] = new_pts
@@ -184,7 +186,7 @@ def annotate_image(
     return img
 
 
-def process_frame(frame: np.ndarray):
+def process_frame(frame: np.ndarray, min_circ: float = 0.65, min_area: int = 34):
     """
     Full pipeline for a given frame (BGR or grayscale).
 
@@ -201,7 +203,7 @@ def process_frame(frame: np.ndarray):
     th = preprocess_and_threshold(gray)
     dice_indices, points_in_die, contours = find_dice_and_points(th)
     candidates = compute_candidates(points_in_die)
-    filtered = filter_candidates(candidates)
+    filtered = filter_candidates(candidates, min_circ, min_area)
     dice_bboxes = make_dice_bboxes(dice_indices, contours)
 
     pip_counts = [len(filtered.get(d_idx, [])) for d_idx in dice_indices]
@@ -219,9 +221,9 @@ class Box(BaseModel):
     y1: float
     x2: float
     y2: float
-    conf: float  # here: set to 1.0 (classical pipeline, no probability)
-    cls: int     # here: pip_count - 1 (0..5) for compatibility
-    label: str   # here: string of pip_count, e.g. "3"
+    conf: float  
+    cls: int     
+    label: str   
 
 
 class PredictResponse(BaseModel):
@@ -241,6 +243,8 @@ def health():
 @app.post("/predict", response_model=PredictResponse)
 async def predict(
     file: UploadFile = File(...),
+    min_circ: float = Query(0.65, ge=0, le=1),
+    min_area: int = Query(34, ge=0, le=1000),
     sort: str = Query("none", pattern="^(none|x|y)$")
 ):
     # Read image, convert to BGR numpy
@@ -249,7 +253,7 @@ async def predict(
     frame_bgr = cv2.cvtColor(img_np, cv2.COLOR_RGB2BGR)
 
     # Run classical pipeline
-    dice_bboxes, pip_counts, annotated_bgr = process_frame(frame_bgr)
+    dice_bboxes, pip_counts, annotated_bgr = process_frame(frame_bgr, min_circ, min_area)
 
     # Build boxes with same semantics as YOLO version:
     # cls = pip_count - 1, label = str(pip_count), conf = 1.0

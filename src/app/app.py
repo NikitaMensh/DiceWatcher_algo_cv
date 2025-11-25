@@ -82,10 +82,11 @@ def take_current_numbers():
 # ---------- sidebar stuff ----------
 st.sidebar.title("Settings")
 api_url = st.sidebar.text_input("API endpoint", "http://dice_api:8000/predict")
-conf = st.sidebar.slider("Conf", 0.0, 1.0, 0.25, 0.01)
-iou = st.sidebar.slider("IoU", 0.0, 1.0, 0.60, 0.01)
 imgsz = st.sidebar.select_slider("Image size", [416,512,640,768,960], value=640)
-sort = st.sidebar.selectbox("Sort detections", ["none","x","y"], index=0)
+
+min_circularity = st.sidebar.slider("Minimum circularity", 0.0, 1.0, 0.65, 0.01)
+min_area = st.sidebar.slider("Minimum area", 0, 100, 34, 1)
+
 
 ss = st.session_state
 if 'cams' not in ss:
@@ -212,7 +213,7 @@ if ss.run:
                 try:
                     r = requests.post(
                         api_url,
-                        params={"conf": conf, "iou": iou, "imgsz": imgsz, "sort": sort},
+                        params={"min_circ": min_circularity, "min_area": min_area},
                         files={"file": ("frame.jpg", jpg, "image/jpeg")},
                         timeout=15,
                     )
